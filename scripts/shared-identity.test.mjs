@@ -135,6 +135,9 @@ describe('cross-module identity in module scope (spec:AST-110 FR3)', () => {
     expect(charts.map(slot => [slot.file, slot.slot])).toEqual(
       expect.arrayContaining([
         ['packages/charts/src/pointPick.ts', 'charts/point-pick/registry/v1'],
+        ['packages/charts/src/ChartContext.ts', 'charts/context/chart/v1'],
+        ['packages/charts/src/ChartContext.ts', 'charts/context/value-text/v1'],
+        ['packages/charts/src/ChartContext.ts', 'charts/context/point-mode/v1'],
       ]),
     );
   });
