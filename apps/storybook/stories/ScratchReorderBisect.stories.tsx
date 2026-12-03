@@ -287,3 +287,58 @@ export const HintNoBand: Story = {
     />
   ),
 };
+
+// Round 3: each keeps the hint's position-try fallbacks, and changes one
+// part of how the hint sits off its anchor.
+export const FallbacksNoMargin: Story = {
+  render: () => (
+    <Variant
+      name="fallbacks-no-margin"
+      hasStartButton
+      css={`
+        [popover] {
+          margin-block-start: 0 !important;
+        }
+      `}
+    />
+  ),
+};
+export const FallbacksLiteralMargin: Story = {
+  render: () => (
+    <Variant
+      name="fallbacks-literal-margin"
+      hasStartButton
+      css={`
+        [popover] {
+          margin-block-start: 8px !important;
+        }
+      `}
+    />
+  ),
+};
+export const FallbacksFlipBlockOnly: Story = {
+  render: () => (
+    <Variant
+      name="fallbacks-flip-block-only"
+      hasStartButton
+      css={`
+        [popover] {
+          position-try-fallbacks: flip-block !important;
+        }
+      `}
+    />
+  ),
+};
+export const FallbacksFlipInlineOnly: Story = {
+  render: () => (
+    <Variant
+      name="fallbacks-flip-inline-only"
+      hasStartButton
+      css={`
+        [popover] {
+          position-try-fallbacks: flip-inline !important;
+        }
+      `}
+    />
+  ),
+};
