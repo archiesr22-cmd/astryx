@@ -50,10 +50,12 @@ function Variant({
   name,
   block = [],
   css = '',
+  hasStartButton = false,
 }: {
   name: string;
   block?: ReadonlyArray<Block>;
   css?: string;
+  hasStartButton?: boolean;
 }) {
   useBlock(block);
   const [rows, setRows] = useState([
@@ -64,16 +66,24 @@ function Variant({
     'Spam',
     'Trash',
   ]);
+  const [reorderable] = useState(() =>
+    createReorderable({
+      onReorder: ({key, to}) => setRows(current => moveKey(current, key, to)),
+    }),
+  );
   return (
     <div data-variant={name}>
       {css === '' ? null : <style>{css}</style>}
       <p>Variant: {name}</p>
-      <List
-        hasDividers
-        reorderable={createReorderable({
-          onReorder: ({key, to}) =>
-            setRows(current => moveKey(current, key, to)),
-        })}>
+      {hasStartButton ? (
+        <button
+          type="button"
+          style={{fontSize: 18, padding: 12, marginBlockEnd: 24}}
+          onClick={() => reorderable.start('Inbox')}>
+          Start reorder mode on Inbox
+        </button>
+      ) : null}
+      <List hasDividers reorderable={reorderable}>
         {rows.map(label => (
           <ListItem key={label} itemKey={label} label={label} />
         ))}
@@ -118,6 +128,38 @@ export const NoTouchAction: Story = {
     <Variant
       name="no-touch-action"
       css={`${HANDLE} { touch-action: auto !important; }`}
+    />
+  ),
+};
+
+// Reorder mode entered from a plain button, with no touch on any handle.
+export const StartButton: Story = {
+  render: () => <Variant name="start-button" hasStartButton />,
+};
+// The mode's hint popover is never laid out (no anchored layout).
+export const NoHint: Story = {
+  render: () => (
+    <Variant
+      name="no-hint"
+      css={`[popover] { display: none !important; }`}
+    />
+  ),
+};
+// The list's insertion line (its ::after) is never drawn.
+export const NoLine: Story = {
+  render: () => (
+    <Variant
+      name="no-line"
+      css={`[data-variant="no-line"] ul::after, [data-variant="no-line"] ol::after, [data-variant="no-line"] [role="list"]::after { display: none !important; }`}
+    />
+  ),
+};
+export const StartButtonNoHint: Story = {
+  render: () => (
+    <Variant
+      name="start-button-no-hint"
+      hasStartButton
+      css={`[popover] { display: none !important; }`}
     />
   ),
 };
