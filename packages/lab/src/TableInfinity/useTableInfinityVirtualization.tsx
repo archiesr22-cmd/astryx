@@ -732,7 +732,7 @@ export function useTableInfinityVirtualization<
                 move={delta => moveAxis(axis, delta)}
                 onDragStart={() => startDrag(axis)}
                 onDrag={next => dragAxis(axis, next)}
-                onDragEnd={endDrag}
+                onDragEnd={() => endDrag(axis)}
                 step={direction =>
                   navigateAxis(
                     axis,

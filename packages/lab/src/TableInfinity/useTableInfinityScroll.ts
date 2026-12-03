@@ -36,7 +36,7 @@ type Ranges = Axes<ReturnType<typeof readScrollWindow>>;
 type Axis = keyof Axes<unknown>;
 
 // A dragged thumb's overscan returns once it rests for both: pointer moves can
-// come less often than frames, and frames late on a busy page.
+// come less often than frames, and frames can come late on a busy page.
 const DRAG_REST_MS = 100;
 const DRAG_REST_FRAMES = 3;
 
@@ -79,9 +79,10 @@ export function useTableInfinityScroll(
   const inlineSign = useRef(1);
   const readInlineSign = useCallback(() => inlineSign.current, []);
 
-  // While a thumb is dragged, a move that leaves the mounted window behind
-  // mounts only the visible items on that axis; the overscan returns at rest.
-  const draggedAxis = useRef<Axis | null>(null);
+  // A thumb drag move that leaves the mounted window behind mounts only the
+  // visible items on its axis; the overscan returns at rest.
+  const heldThumbs = useRef<Axes<boolean>>({row: false, column: false});
+  const dragMoves = useRef<Axes<boolean>>({row: false, column: false});
   const dragMovedAt = useRef(0);
   const dragStillFrames = useRef(0);
   const isPartial = useRef<Axes<boolean>>({row: false, column: false});
@@ -100,9 +101,9 @@ export function useTableInfinityScroll(
         return current;
       }
       const full = readScrollWindow(geometry, target);
-      // A window that shares items with the mounted one keeps them: small drags cost as before.
+      // A window that shares items with the mounted one keeps the full window.
       isPartial.current[axis] =
-        draggedAxis.current === axis && !overlaps(full, current);
+        dragMoves.current[axis] && !overlaps(full, current);
       return isPartial.current[axis] ? visibleWindow(geometry, target) : full;
     },
     [axes],
@@ -114,6 +115,7 @@ export function useTableInfinityScroll(
       const previousRange = mounted.current;
       let row = planAxis('row', isFilling);
       let column = planAxis('column', isFilling);
+      dragMoves.current = {row: false, column: false};
       if (
         row.start === previousRange.row.start &&
         row.end === previousRange.row.end
@@ -140,8 +142,11 @@ export function useTableInfinityScroll(
         fillFrame.current = requestAnimationFrame(function fillAtRest() {
           fillFrame.current = null;
           const stillFrames = ++dragStillFrames.current;
+          const isHeld =
+            (isPartial.current.row && heldThumbs.current.row) ||
+            (isPartial.current.column && heldThumbs.current.column);
           if (
-            draggedAxis.current !== null &&
+            isHeld &&
             (Date.now() - dragMovedAt.current < DRAG_REST_MS ||
               stillFrames < DRAG_REST_FRAMES)
           ) {
@@ -220,7 +225,7 @@ export function useTableInfinityScroll(
     [axes, commit],
   );
 
-  const navigate = useCallback(
+  const setPosition = useCallback(
     (next: Axes<ScrollPosition>) => {
       const previous = position.current;
       if (
@@ -235,14 +240,25 @@ export function useTableInfinityScroll(
     },
     [schedule],
   );
+  const navigate = useCallback(
+    (next: Axes<ScrollPosition>) => {
+      if (!setPosition(next)) {
+        return false;
+      }
+      // Any other input in the frame mounts full windows.
+      dragMoves.current = {row: false, column: false};
+      return true;
+    },
+    [setPosition],
+  );
 
   const startDrag = useCallback((axis: Axis) => {
-    draggedAxis.current = axis;
+    heldThumbs.current[axis] = true;
     dragMovedAt.current = Date.now();
     dragStillFrames.current = 0;
   }, []);
-  const endDrag = useCallback(() => {
-    draggedAxis.current = null;
+  const endDrag = useCallback((axis: Axis) => {
+    heldThumbs.current[axis] = false;
   }, []);
   const navigateAxis = useCallback(
     (axis: keyof Axes<unknown>, next: ScrollPosition) =>
@@ -251,11 +267,16 @@ export function useTableInfinityScroll(
   );
   const dragAxis = useCallback(
     (axis: Axis, next: ScrollPosition) => {
+      if (!setPosition({...position.current, [axis]: next})) {
+        return false;
+      }
+      // Only a move of a held thumb mounts the visible-only window.
+      dragMoves.current[axis] = heldThumbs.current[axis];
       dragMovedAt.current = Date.now();
       dragStillFrames.current = 0;
-      return navigateAxis(axis, next);
+      return true;
     },
-    [navigateAxis],
+    [setPosition],
   );
   const moveAxis = useCallback(
     (axis: keyof Axes<unknown>, delta: number) =>

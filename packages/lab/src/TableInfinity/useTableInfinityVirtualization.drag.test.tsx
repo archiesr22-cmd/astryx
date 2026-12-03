@@ -98,10 +98,14 @@ describe('Table Infinity thumb drags', () => {
     expect(mountedRows()).toBeLessThanOrEqual(VISIBLE_ROWS + 1);
     expect(mountedColumns()).toBe(columns);
     // Every visible row is still mounted: no blank frame.
-    const first = Math.floor(Number(rows.getAttribute('aria-valuenow')));
-    expect(table().tBodies[0].rows[0]).toHaveAttribute(
+    const value = Number(rows.getAttribute('aria-valuenow'));
+    const body = table().tBodies[0].rows;
+    expect(body[0]).toHaveAttribute(
       'aria-rowindex',
-      String(first + 2),
+      String(Math.floor(value) + 2),
+    );
+    expect(Number(body[body.length - 1].getAttribute('aria-rowindex'))).toBe(
+      Math.ceil(value + VISIBLE_ROWS) - 1 + 2,
     );
   });
 
@@ -148,23 +152,46 @@ describe('Table Infinity thumb drags', () => {
     }
   });
 
-  it.each(['lostPointerCapture', 'pointerCancel'] as const)(
-    'brings the overscan back on the frame after %s',
-    event => {
-      render(<Fixture />);
-      const rows = thumb('Scroll rows');
-      fireEvent.pointerDown(rows, {button: 0, pointerId: 1, clientY: 0});
-      fireEvent.pointerMove(rows, {pointerId: 1, clientY: 37});
+  it('brings the overscan back on the frame after the thumb loses capture', () => {
+    // Browsers fire lostpointercapture after a release and after a cancel.
+    render(<Fixture />);
+    const rows = thumb('Scroll rows');
+    fireEvent.pointerDown(rows, {button: 0, pointerId: 1, clientY: 0});
+    fireEvent.pointerMove(rows, {pointerId: 1, clientY: 37});
+    frame();
+    expect(mountedRows()).toBeLessThanOrEqual(VISIBLE_ROWS + 1);
+    fireEvent.lostPointerCapture(rows, {pointerId: 1});
+    frame();
+    expect(mountedRows()).toBeGreaterThanOrEqual(FULL_ROWS);
+  });
+
+  it('brings the overscan back when the pointer moves but the thumb stays at the end', () => {
+    render(<Fixture />);
+    const rows = thumb('Scroll rows');
+    fireEvent.pointerDown(rows, {button: 0, pointerId: 1, clientY: 0});
+    fireEvent.pointerMove(rows, {pointerId: 1, clientY: 10_000});
+    frame();
+    expect(mountedRows()).toBeLessThanOrEqual(VISIBLE_ROWS + 1);
+    // The pointer keeps moving past the end of the track; the thumb does not.
+    for (let step = 1; step <= 8; step++) {
+      fireEvent.pointerMove(rows, {pointerId: 1, clientY: 10_000 + step * 10});
       frame();
-      expect(mountedRows()).toBeLessThanOrEqual(VISIBLE_ROWS + 1);
-      if (event === 'pointerCancel') {
-        fireEvent.pointerCancel(rows, {pointerId: 1});
-      }
-      fireEvent.lostPointerCapture(rows, {pointerId: 1});
-      frame();
-      expect(mountedRows()).toBeGreaterThanOrEqual(FULL_ROWS);
-    },
-  );
+    }
+    expect(mountedRows()).toBe(FULL_ROWS);
+  });
+
+  it('mounts only the visible rows on a row-thumb jump while the column thumb is also held', () => {
+    render(<Fixture />);
+    const columns = thumb('Scroll columns');
+    const rows = thumb('Scroll rows');
+    const before = mountedColumns();
+    fireEvent.pointerDown(rows, {button: 0, pointerId: 1, clientY: 0});
+    fireEvent.pointerDown(columns, {button: 0, pointerId: 2, clientX: 0});
+    fireEvent.pointerMove(rows, {pointerId: 1, clientY: 37});
+    frame();
+    expect(mountedRows()).toBeLessThanOrEqual(VISIBLE_ROWS + 1);
+    expect(mountedColumns()).toBe(before);
+  });
 
   it('mounts only the visible columns on a column drag, and keeps the row window', () => {
     render(<Fixture />);
@@ -189,6 +216,23 @@ describe('Table Infinity thumb drags', () => {
       frame();
       expect(mountedRows()).toBeGreaterThanOrEqual(FULL_ROWS);
     }
+  });
+
+  it('keeps the full window for keyboard, wheel and jumps while a thumb is held still', () => {
+    render(<Fixture />);
+    const rows = thumb('Scroll rows');
+    fireEvent.pointerDown(rows, {button: 0, pointerId: 1, clientY: 0});
+    fireEvent.click(screen.getByRole('button', {name: 'Middle'}));
+    frame();
+    expect(mountedRows()).toBe(FULL_ROWS_INSIDE);
+    fireEvent.keyDown(rows, {key: 'End'});
+    frame();
+    expect(mountedRows()).toBe(FULL_ROWS);
+    fireEvent.wheel(screen.getByRole('group', {name: 'Table viewport'}), {
+      deltaY: -1e6,
+    });
+    frame();
+    expect(mountedRows()).toBe(FULL_ROWS_INSIDE);
   });
 
   it('keeps the full window for wheel, keyboard, track press and jumps', () => {
