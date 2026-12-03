@@ -76,6 +76,9 @@ interface InfinityScrollbarProps {
   move: (delta: number) => boolean;
   /** Moves one item forwards (1) or backwards (-1) along the logical axis. */
   step: (direction: 1 | -1) => boolean;
+  onDragStart: () => void;
+  onDrag: (position: ScrollPosition) => boolean;
+  onDragEnd: () => void;
   readFraction: () => number;
 }
 
@@ -90,6 +93,9 @@ export function InfinityScrollbar({
   navigate,
   move,
   step,
+  onDragStart,
+  onDrag,
+  onDragEnd,
   readFraction,
 }: InfinityScrollbarProps) {
   const drag = useRef<{
@@ -183,6 +189,7 @@ export function InfinityScrollbar({
             fraction: readFraction(),
             sign: axisSign(),
           };
+          onDragStart();
         }}
         onPointerMove={event => {
           const active = drag.current;
@@ -190,7 +197,7 @@ export function InfinityScrollbar({
             return;
           }
           const coordinate = vertical ? event.clientY : event.clientX;
-          navigate(
+          onDrag(
             positionAtFraction(
               geometry,
               active.fraction +
@@ -201,6 +208,7 @@ export function InfinityScrollbar({
         onLostPointerCapture={event => {
           if (drag.current?.pointer === event.pointerId) {
             drag.current = null;
+            onDragEnd();
           }
         }}
       />

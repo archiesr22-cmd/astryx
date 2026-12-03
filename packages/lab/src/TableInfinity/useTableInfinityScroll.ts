@@ -10,6 +10,7 @@
  */
 import {useCallback, useLayoutEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
+import {useCommittedRefInto} from '@astryxdesign/core/internal/committed-ref';
 import {observeMutations} from '@astryxdesign/core/internal/line-clamp';
 import {isRtlElement} from '@astryxdesign/core/internal/touch';
 import {
@@ -18,8 +19,10 @@ import {
   INITIAL_POSITION,
   isAtEnd,
   movePosition,
+  overlaps,
   readScrollWindow,
   resizePosition,
+  visibleWindow,
   type ScrollGeometry,
   type ScrollPosition,
 } from './scrollWindow';
@@ -30,6 +33,12 @@ interface Axes<T> {
 }
 
 type Ranges = Axes<ReturnType<typeof readScrollWindow>>;
+type Axis = keyof Axes<unknown>;
+
+// A dragged thumb's overscan returns once it rests for both: pointer moves can
+// come less often than frames, and frames late on a busy page.
+const DRAG_REST_MS = 100;
+const DRAG_REST_FRAMES = 3;
 
 const origin: Axes<ScrollPosition> = {
   row: INITIAL_POSITION,
@@ -70,27 +79,83 @@ export function useTableInfinityScroll(
   const inlineSign = useRef(1);
   const readInlineSign = useCallback(() => inlineSign.current, []);
 
-  const commit = useCallback(() => {
-    const target = position.current;
-    const previousRange = mounted.current;
-    const row = coversViewport(axes.row, target.row, previousRange.row)
-      ? previousRange.row
-      : readScrollWindow(axes.row, target.row);
-    const column = coversViewport(
-      axes.column,
-      target.column,
-      previousRange.column,
-    )
-      ? previousRange.column
-      : readScrollWindow(axes.column, target.column);
-    if (row !== previousRange.row || column !== previousRange.column) {
-      const nextRange = {row, column};
-      // Publish both ranges before translating the table so no frame has a gap.
-      flushSync(() => setRange(nextRange));
-      mounted.current = nextRange;
-    }
-    paint(target, mounted.current, inlineSign.current);
-  }, [axes, paint]);
+  // While a thumb is dragged, a move that leaves the mounted window behind
+  // mounts only the visible items on that axis; the overscan returns at rest.
+  const draggedAxis = useRef<Axis | null>(null);
+  const dragMovedAt = useRef(0);
+  const dragStillFrames = useRef(0);
+  const isPartial = useRef<Axes<boolean>>({row: false, column: false});
+  const fillFrame = useRef<number | null>(null);
+
+  const planAxis = useCallback(
+    (axis: Axis, isFilling: boolean) => {
+      const geometry = axes[axis];
+      const target = position.current[axis];
+      const current = mounted.current[axis];
+      if (isFilling && isPartial.current[axis]) {
+        isPartial.current[axis] = false;
+        return readScrollWindow(geometry, target);
+      }
+      if (coversViewport(geometry, target, current)) {
+        return current;
+      }
+      const full = readScrollWindow(geometry, target);
+      // A window that shares items with the mounted one keeps them: small drags cost as before.
+      isPartial.current[axis] =
+        draggedAxis.current === axis && !overlaps(full, current);
+      return isPartial.current[axis] ? visibleWindow(geometry, target) : full;
+    },
+    [axes],
+  );
+
+  const commit = useCallback(
+    (isFilling = false) => {
+      const target = position.current;
+      const previousRange = mounted.current;
+      let row = planAxis('row', isFilling);
+      let column = planAxis('column', isFilling);
+      if (
+        row.start === previousRange.row.start &&
+        row.end === previousRange.row.end
+      ) {
+        row = previousRange.row;
+      }
+      if (
+        column.start === previousRange.column.start &&
+        column.end === previousRange.column.end
+      ) {
+        column = previousRange.column;
+      }
+      if (row !== previousRange.row || column !== previousRange.column) {
+        const nextRange = {row, column};
+        // Publish both ranges before translating the table so no frame has a gap.
+        flushSync(() => setRange(nextRange));
+        mounted.current = nextRange;
+      }
+      paint(target, mounted.current, inlineSign.current);
+      if (
+        (isPartial.current.row || isPartial.current.column) &&
+        fillFrame.current === null
+      ) {
+        fillFrame.current = requestAnimationFrame(function fillAtRest() {
+          fillFrame.current = null;
+          const stillFrames = ++dragStillFrames.current;
+          if (
+            draggedAxis.current !== null &&
+            (Date.now() - dragMovedAt.current < DRAG_REST_MS ||
+              stillFrames < DRAG_REST_FRAMES)
+          ) {
+            fillFrame.current = requestAnimationFrame(fillAtRest);
+            return;
+          }
+          commitLatest.current(true);
+        });
+      }
+    },
+    [paint, planAxis],
+  );
+  const commitLatest = useRef(commit);
+  useCommittedRefInto(commitLatest, commit);
 
   const schedule = useCallback(() => {
     if (frame.current === null) {
@@ -171,10 +236,26 @@ export function useTableInfinityScroll(
     [schedule],
   );
 
+  const startDrag = useCallback((axis: Axis) => {
+    draggedAxis.current = axis;
+    dragMovedAt.current = Date.now();
+    dragStillFrames.current = 0;
+  }, []);
+  const endDrag = useCallback(() => {
+    draggedAxis.current = null;
+  }, []);
   const navigateAxis = useCallback(
     (axis: keyof Axes<unknown>, next: ScrollPosition) =>
       navigate({...position.current, [axis]: next}),
     [navigate],
+  );
+  const dragAxis = useCallback(
+    (axis: Axis, next: ScrollPosition) => {
+      dragMovedAt.current = Date.now();
+      dragStillFrames.current = 0;
+      return navigateAxis(axis, next);
+    },
+    [navigateAxis],
   );
   const moveAxis = useCallback(
     (axis: keyof Axes<unknown>, delta: number) =>
@@ -260,6 +341,10 @@ export function useTableInfinityScroll(
           cancelAnimationFrame(frame.current);
           frame.current = null;
         }
+        if (fillFrame.current !== null) {
+          cancelAnimationFrame(fillFrame.current);
+          fillFrame.current = null;
+        }
       };
     },
     [axes, direction, navigate, schedule],
@@ -275,5 +360,8 @@ export function useTableInfinityScroll(
     readInlineSign,
     isRowAtEnd,
     refreshRows,
+    startDrag,
+    dragAxis,
+    endDrag,
   };
 }

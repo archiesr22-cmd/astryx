@@ -451,6 +451,9 @@ export function useTableInfinityVirtualization<
     readInlineSign,
     isRowAtEnd,
     refreshRows,
+    startDrag,
+    dragAxis,
+    endDrag,
   } = useTableInfinityScroll(axes, direction, paint);
 
   const isMeasuring = measurementSource != null;
@@ -727,6 +730,9 @@ export function useTableInfinityVirtualization<
                 thumbRef={vertical ? rowThumb : columnThumb}
                 navigate={next => navigateAxis(axis, next)}
                 move={delta => moveAxis(axis, delta)}
+                onDragStart={() => startDrag(axis)}
+                onDrag={next => dragAxis(axis, next)}
+                onDragEnd={endDrag}
                 step={direction =>
                   navigateAxis(
                     axis,
@@ -746,6 +752,9 @@ export function useTableInfinityVirtualization<
       attach,
       axes,
       columnCount,
+      dragAxis,
+      endDrag,
+      startDrag,
       isMeasuring,
       measureRow,
       measuredColumnIndex,
