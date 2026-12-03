@@ -51,13 +51,30 @@ function Variant({
   block = [],
   css = '',
   hasStartButton = false,
+  dropsPopoverSource = false,
 }: {
   name: string;
   block?: ReadonlyArray<Block>;
   css?: string;
   hasStartButton?: boolean;
+  dropsPopoverSource?: boolean;
 }) {
   useBlock(block);
+  useEffect(() => {
+    if (!dropsPopoverSource) {
+      return undefined;
+    }
+    const proto = HTMLElement.prototype as unknown as {
+      showPopover: (options?: unknown) => void;
+    };
+    const original = proto.showPopover;
+    proto.showPopover = function showPopoverWithoutSource(this: HTMLElement) {
+      original.call(this);
+    };
+    return () => {
+      proto.showPopover = original;
+    };
+  }, [dropsPopoverSource]);
   const [rows, setRows] = useState([
     'Inbox',
     'Sent',
@@ -111,7 +128,11 @@ export const NoClipPath: Story = {
   render: () => (
     <Variant
       name="no-clip-path"
-      css={`${HANDLE}::after { clip-path: none !important; }`}
+      css={`
+        ${HANDLE}::after {
+          clip-path: none !important;
+        }
+      `}
     />
   ),
 };
@@ -119,7 +140,11 @@ export const NoBand: Story = {
   render: () => (
     <Variant
       name="no-band"
-      css={`${HANDLE}::after { display: none !important; }`}
+      css={`
+        ${HANDLE}::after {
+          display: none !important;
+        }
+      `}
     />
   ),
 };
@@ -127,7 +152,11 @@ export const NoTouchAction: Story = {
   render: () => (
     <Variant
       name="no-touch-action"
-      css={`${HANDLE} { touch-action: auto !important; }`}
+      css={`
+        ${HANDLE} {
+          touch-action: auto !important;
+        }
+      `}
     />
   ),
 };
@@ -141,7 +170,11 @@ export const NoHint: Story = {
   render: () => (
     <Variant
       name="no-hint"
-      css={`[popover] { display: none !important; }`}
+      css={`
+        [popover] {
+          display: none !important;
+        }
+      `}
     />
   ),
 };
@@ -150,7 +183,13 @@ export const NoLine: Story = {
   render: () => (
     <Variant
       name="no-line"
-      css={`[data-variant="no-line"] ul::after, [data-variant="no-line"] ol::after, [data-variant="no-line"] [role="list"]::after { display: none !important; }`}
+      css={`
+        [data-variant='no-line'] ul::after,
+        [data-variant='no-line'] ol::after,
+        [data-variant='no-line'] [role='list']::after {
+          display: none !important;
+        }
+      `}
     />
   ),
 };
@@ -159,7 +198,92 @@ export const StartButtonNoHint: Story = {
     <Variant
       name="start-button-no-hint"
       hasStartButton
-      css={`[popover] { display: none !important; }`}
+      css={`
+        [popover] {
+          display: none !important;
+        }
+      `}
+    />
+  ),
+};
+
+// Round 2: each keeps the start button and the hint, and switches off one
+// part of the hint's popover or anchor positioning.
+export const HintNoFallbacks: Story = {
+  render: () => (
+    <Variant
+      name="hint-no-fallbacks"
+      hasStartButton
+      css={`
+        [popover] {
+          position-try-fallbacks: none !important;
+        }
+      `}
+    />
+  ),
+};
+export const HintFixedInsets: Story = {
+  render: () => (
+    <Variant
+      name="hint-fixed-insets"
+      hasStartButton
+      css={`
+        [popover] {
+          inset: auto !important;
+          top: 40px !important;
+          left: 40px !important;
+          margin: 0 !important;
+          position-try-fallbacks: none !important;
+        }
+      `}
+    />
+  ),
+};
+export const HintPlainAnchor: Story = {
+  render: () => (
+    <Variant
+      name="hint-plain-anchor"
+      hasStartButton
+      css={`
+        [popover] {
+          inset: auto !important;
+          top: anchor(bottom) !important;
+          left: anchor(left) !important;
+          margin: 0 !important;
+          position-try-fallbacks: none !important;
+        }
+      `}
+    />
+  ),
+};
+export const HintNoTransition: Story = {
+  render: () => (
+    <Variant
+      name="hint-no-transition"
+      hasStartButton
+      css={`
+        [popover] {
+          transition: none !important;
+        }
+      `}
+    />
+  ),
+};
+export const HintNoSource: Story = {
+  render: () => (
+    <Variant name="hint-no-source" hasStartButton dropsPopoverSource />
+  ),
+};
+export const HintNoBand: Story = {
+  render: () => (
+    <Variant
+      name="hint-no-band"
+      hasStartButton
+      css={`
+        ${HANDLE}::after {
+          display: none !important;
+        }
+      `}
     />
   ),
 };
